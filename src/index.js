@@ -3,10 +3,34 @@ export default {
     console.log('Coros to Strava Auto Comment started');
     
     try {
-      // Strava API からプロフィール情報を取得（体重を参照）
+      // ステップ1: Strava リフレッシュトークンを使って新しいアクセストークンを取得
+      console.log('Refreshing Strava access token...');
+      
+      const tokenResponse = await fetch('https://www.strava.com/oauth/token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          client_id: env.STRAVA_CLIENT_ID,
+          client_secret: env.STRAVA_CLIENT_SECRET,
+          refresh_token: env.STRAVA_REFRESH_TOKEN,
+          grant_type: 'refresh_token'
+        })
+      });
+
+      if (!tokenResponse.ok) {
+        throw new Error(`Strava token refresh failed: ${tokenResponse.status}`);
+      }
+
+      const tokenData = await tokenResponse.json();
+      const accessToken = tokenData.access_token;
+      console.log('Access token refreshed successfully');
+
+      // ステップ2: Strava API からプロフィール情報を取得（体重を参照）
       const athleteResponse = await fetch('https://www.strava.com/api/v3/athlete', {
         headers: {
-          'Authorization': `Bearer ${env.STRAVA_ACCESS_TOKEN}`
+          'Authorization': `Bearer ${accessToken}`
         }
       });
 
@@ -15,12 +39,12 @@ export default {
       }
 
       const athlete = await athleteResponse.json();
-      const currentWeight = athlete.weight || 58; // Stravaに登録されていない場合は58kgをデフォルト
+      const currentWeight = athlete.weight || 58;
 
-      // Strava API から最新のアクティビティを取得
+      // ステップ3: Strava API から最新のアクティビティを取得
       const activitiesResponse = await fetch('https://www.strava.com/api/v3/athlete/activities?per_page=5', {
         headers: {
-          'Authorization': `Bearer ${env.STRAVA_ACCESS_TOKEN}`
+          'Authorization': `Bearer ${accessToken}`
         }
       });
 
@@ -35,14 +59,14 @@ export default {
         return;
       }
 
-      // 最新のアクティビティを処理
+      // ステップ4: 最新のアクティビティを処理
       const activity = activities[0];
       console.log(`Processing activity: ${activity.name}`);
 
-      // 既存のコメントをチェック
+      // ステップ5: 既存のコメントをチェック
       const commentsResponse = await fetch(`https://www.strava.com/api/v3/activities/${activity.id}/comments`, {
         headers: {
-          'Authorization': `Bearer ${env.STRAVA_ACCESS_TOKEN}`
+          'Authorization': `Bearer ${accessToken}`
         }
       });
 
@@ -54,12 +78,12 @@ export default {
         return;
       }
 
-      // ランナー情報（体重のみStravaから、他は固定値）
+      // ステップ6: ランナー情報を設定
       const runnerInfo = {
         birthDate: '1983-05-16',
         gender: '男性',
         height: 165,
-        weight: currentWeight, // Stravaから取得
+        weight: currentWeight,
         maxHeartRate: 200
       };
 
@@ -72,7 +96,7 @@ export default {
         age--;
       }
 
-      // Claude API で詳細な分析を生成
+      // ステップ7: Claude API で詳細な分析を生成
       const analysisPrompt = `
 あなたはランニング専門のコーチです。以下のトレーニングデータから、定量分析・定性分析・フォーム分析を含む詳細なフィードバックをしてください。
 
@@ -141,7 +165,7 @@ Stravaへの投稿用なので、各セクション60-80字程度、合計250字
       const claudeData = await claudeResponse.json();
       const feedback = claudeData.content[0].text;
 
-      // Strava にコメント投稿（複数に分割）
+      // ステップ8: Strava にコメント投稿（複数に分割）
       const sections = feedback.split('■').filter(s => s.trim());
       
       for (const section of sections) {
@@ -150,7 +174,7 @@ Stravaへの投稿用なので、各セクション60-80字程度、合計250字
         const postResponse = await fetch(`https://www.strava.com/api/v3/activities/${activity.id}/comments`, {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${env.STRAVA_ACCESS_TOKEN}`,
+            'Authorization': `Bearer ${accessToken}`,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
