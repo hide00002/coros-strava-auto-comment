@@ -1,0 +1,12 @@
+name = "coros-strava-auto-comment"
+main = "src/index.js"
+compatibility_date = "2024-01-01"
+
+[env.production]
+vars = { STRAVA_ACCESS_TOKEN = "", CLAUDE_API_KEY = "" }
+
+[[triggers.crons]]
+cron = "0 6 * * *"
+
+[[triggers.crons]]
+cron = "0 18 * * *"
