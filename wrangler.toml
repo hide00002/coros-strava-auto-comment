@@ -10,3 +10,6 @@ cron = "0 6 * * *"
 
 [[triggers.crons]]
 cron = "0 12 * * *"
+
+[[triggers.crons]]
+cron = "0 9 * * *"
